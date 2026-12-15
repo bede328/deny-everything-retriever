@@ -31,8 +31,10 @@ SOFA_D = (178, 54, 40)      # sofa shade
 SOFA_L = (232, 102, 78)     # sofa light
 CUSH = (226, 92, 66)        # side cushions
 CUSH_D = (196, 66, 46)
-FLAP = (248, 158, 110)       # torn cushion flap, inside face
+FLAP = (248, 158, 110)       # torn cushion flap, frayed edge / inside-out
 FLAP_D = (222, 104, 66)
+FLAP_IN = (132, 34, 30)      # dark maroon inside face of the torn cushion
+FLAP_IN_L = (168, 52, 40)    # fold highlight on that inside face
 FLUFF = (252, 248, 240)     # cushion stuffing
 FLUFF_S = (228, 218, 200)   # fluff shade
 DOG = (232, 168, 76)        # golden coat
@@ -274,6 +276,76 @@ def draw():
     for i, (mx, my, mr) in enumerate(mound):
         puff(cv, X(mx), X(my), X(mr), seed=i + 1, outline=X(7))
 
+    # ---- torn cushion flaps, peeled outward like a banana skin -------
+    # Two BIG dark inside-faces flanking the dog, drawn over the fluff
+    # mound (so the tear reads even at thumbnail size) but under the dog
+    # (drawn next), so he stays dominant.  Jagged torn edge on top with a
+    # pale frayed rim, smooth seam edge underneath with cream stitching.
+    def torn_flap(mirror):
+        # design coords, left flap: hinge at the dog, tip flung outward
+        pts = [(398, 492), (350, 448), (322, 482), (284, 424),
+               (248, 464), (206, 404), (174, 450), (128, 398),   # jagged tear
+               (112, 488), (136, 586), (198, 664), (282, 708),
+               (372, 698),                                        # seam edge
+               (390, 606), (380, 544)]                            # inner edge
+        cen = (262, 556)
+        if mirror:
+            pts = [(1024 - px, py) for px, py in pts]
+            cen = (1024 - cen[0], cen[1])
+
+        def scaled(p):
+            return (X(p[0]), X(p[1]))
+
+        def inset(p, dist):
+            dx, dy = cen[0] - p[0], cen[1] - p[1]
+            d = math.hypot(dx, dy) or 1.0
+            return (p[0] + dx / d * dist, p[1] + dy / d * dist)
+
+        shape(cv, [scaled(p) for p in pts], FLAP_IN, X(9))
+        # fold shading: a lighter wedge fanning from the hinge to the tip
+        hinge = (372, 698) if not mirror else (1024 - 372, 698)
+        wedge = [hinge, inset(pts[7], 6), inset(pts[9], 10),
+                 inset(pts[11], 14)]
+        cv.poly([scaled(p) for p in wedge], FLAP_IN_L)
+        # crease lines fanning out from the hinge
+        for target in (pts[3], pts[5], pts[8]):
+            end = inset(target, 30)
+            cv.line([scaled(hinge), scaled(end)], X(6), INK)
+        # pale frayed rim just inside the jagged torn edge
+        rim = [scaled(inset(p, 17)) for p in pts[:8]]
+        cv.line(rim, X(11), FLAP)
+        # cream seam stitches just inside the smooth outer edge
+        seam = [inset(p, 27) for p in pts[7:13]]
+        for i in range(len(seam) - 1):
+            ax, ay = seam[i]
+            bx, by = seam[i + 1]
+            for t0, t1 in ((0.12, 0.42), (0.58, 0.88)):
+                cv.line([scaled((ax + (bx - ax) * t0, ay + (by - ay) * t0)),
+                         scaled((ax + (bx - ax) * t1, ay + (by - ay) * t1))],
+                        X(7), CREAM)
+
+    torn_flap(False)
+    torn_flap(True)
+
+    # stuffing fibres bursting out of the tear: wavy, springy strands
+    # (a sine wave along the burst direction, never a straight stick)
+    def fibre(x0, y0, x1, y1, amp, waves):
+        dx, dy = x1 - x0, y1 - y0
+        d = math.hypot(dx, dy) or 1.0
+        px, py = -dy / d, dx / d
+        pts = []
+        for i in range(41):
+            t = i / 40.0
+            wob = math.sin(t * waves * 2.0 * math.pi) * amp * (1.0 - 0.45 * t)
+            pts.append((X(x0 + dx * t + px * wob),
+                        X(y0 + dy * t + py * wob)))
+        cv.line(pts, X(10), INK)
+        cv.line(pts, X(4.5), FLUFF)
+
+    fibre(358, 508, 196, 362, 27, 2.2)
+    fibre(666, 508, 828, 362, 27, 2.2)
+    fibre(364, 586, 176, 598, 21, 2.6)
+
     # ---- the dog, planted proudly on top ------------------------------
     # tail curling out to the right, feathery
     tail = bez((X(618), X(640)), (X(730), X(660)), (X(786), X(596)),
@@ -388,6 +460,30 @@ def draw():
                 (X(224), X(566))), X(5), INK)
     cv.line(bez((X(724), X(560)), (X(762), X(540)), (X(772), X(576)),
                 (X(800), X(566))), X(5), INK)
+    # torn fabric scraps still flying from the blast, dark inside-face up
+    for scrap in ([(166, 336), (240, 326), (208, 360), (230, 390),
+                   (176, 384)],
+                  [(858, 344), (784, 334), (816, 368), (794, 398),
+                   (848, 392)]):
+        shape(cv, [(X(px), X(py)) for px, py in scrap], FLAP_IN, X(6))
+        cv.line([(X(scrap[4][0] + 12), X(scrap[4][1] - 8)),
+                 (X(scrap[1][0] - 16), X(scrap[1][1] + 12))], X(5), FLAP)
+    # motion arcs trailing the puffs still floating down
+    for fx, fy, fr in ((268, 300, 30), (756, 268, 36), (692, 150, 24)):
+        cv.arc(X(fx), X(fy), X(fr + 24), X(fr + 20), math.radians(38),
+               math.radians(102), X(6), INK)
+        cv.arc(X(fx), X(fy), X(fr + 42), X(fr + 36), math.radians(52),
+               math.radians(92), X(6), INK)
+    # a ripped-off piece of cushion cover draped over the left armrest,
+    # inside-out peach face, jagged hem, stitching along the top edge
+    drape = [(96, 692), (152, 666), (216, 684), (204, 788), (176, 736),
+             (150, 802), (124, 742), (100, 784)]
+    shape(cv, [(X(px), X(py)) for px, py in drape], FLAP, X(8))
+    # folded-over top band in the cover's outer coral
+    cv.poly([(X(96), X(692)), (X(152), X(666)), (X(216), X(684)),
+             (X(210), X(720)), (X(152), X(702)), (X(100), X(724))], CUSH_D)
+    for sx, sy in ((122, 724), (152, 714), (184, 722)):  # seam stitches
+        cv.line([(X(sx - 9), X(sy)), (X(sx + 9), X(sy - 3))], X(6), INK)
     # fluff drifts on armrests + floor, puffs still floating down
     puff(cv, X(160), X(548), X(46), seed=41, outline=X(6))
     puff(cv, X(866), X(548), X(46), seed=42, outline=X(6))
